@@ -1,0 +1,12 @@
+{
+  "run_at": "2026-12-05T18:10:10+00:00",
+  "issue_time": "2026-12-05T09:00:00+00:00",
+  "target_day": "2026-12-06",
+  "git_sha": "3f5cc012e021c13db3d4227e48efee223c21fd7d",
+  "duration_s": 40.6,
+  "status": {
+    "ES": "ok",
+    "DE": "ok",
+    "FR": "ok"
+  }
+}
