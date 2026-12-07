@@ -28,7 +28,7 @@ jobs:
     # ENTSOE_API_KEY is an environment secret of github-pages.
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     env:
       ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
       GH_TOKEN: ${{ github.token }}
@@ -67,6 +67,18 @@ jobs:
         if: always()
         with:
           path: site
+      # GitHub can take a few seconds to list the artifact just uploaded, and the deploy
+      # fails if it is not there yet: wait, and try once more if it still fails.
+      - name: Wait for the artifact to be listed
+        if: always()
+        run: sleep 15
       - id: deployment
         if: always()
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Wait before retrying the deploy
+        if: always() && steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: always() && steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
