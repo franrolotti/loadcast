@@ -1,0 +1,12 @@
+{
+  "run_at": "2026-12-12T02:36:38+00:00",
+  "issue_time": "2026-12-12T09:00:00+00:00",
+  "target_day": "2026-12-13",
+  "git_sha": "d0a8ade67c8e8c007fbd79d27fdcc9bf8609d6e5",
+  "duration_s": 196.3,
+  "status": {
+    "ES": "ok",
+    "DE": "error: HTTPError: 599 Server Error: status code 599 for url: https://web-api.tp.entsoe.eu/api?documentType=A65&processType=A16&outBiddingZone_Domain=10Y1001A1001A83F&out_Domain=10Y1001A1001A83F&securityToken=***&periodStart=202611220000&periodEnd=202612140000",
+    "FR": "ok"
+  }
+}
