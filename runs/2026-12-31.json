@@ -1,9 +1,9 @@
 {
-  "run_at": "2026-12-31T17:21:04+00:00",
+  "run_at": "2026-12-31T18:48:07+00:00",
   "issue_time": "2026-12-31T09:00:00+00:00",
   "target_day": "2027-01-01",
-  "git_sha": "d0a8ade67c8e8c007fbd79d27fdcc9bf8609d6e5",
-  "duration_s": 246.7,
+  "git_sha": "9b3b1d50853158699ab32a797be5a00a3b344e3d",
+  "duration_s": 96.6,
   "status": {
     "ES": "ok",
     "DE": "ok",
