@@ -126,3 +126,24 @@ def test_backfill_uses_only_what_was_known_at_the_issue_time(operated, cfg, monk
     pd.testing.assert_frame_equal(pd.read_csv(path), preds[1])
     with pytest.raises(SystemExit):
         live.backfill(es, "2022-07-23", now=now)
+
+
+def test_a_failing_model_does_not_drop_the_others(operated, cfg, monkeypatch, tmp_path):
+    root, models, _ = operated
+    es = type(cfg)(**{**cfg.__dict__, "countries": {"ES": cfg.countries["ES"]}})
+    data = synthetic_country("2021-01-01", "2022-08-31")
+    gap = data.copy()
+    gap.loc["2022-07-22 00:00":"2022-07-22 05:00", "load"] = float("nan")  # older than 48h
+    monkeypatch.setattr(live, "HISTORY_DIR", tmp_path)
+    monkeypatch.setattr(
+        live,
+        "_recent_frame",
+        lambda cfg, code, target, with_weather=True: gap[
+            target - pd.Timedelta("21D") : target + pd.Timedelta("23h")
+        ],
+    )
+    live.forecast(es, now=pd.Timestamp("2022-07-25 09:15", tz="UTC"))
+    pred = pd.read_csv(tmp_path / "forecasts" / "ES" / "2022-07-26.csv")
+    status = json.loads((tmp_path / "runs" / "2022-07-25.json").read_text())["status"]["ES"]
+    assert "seasonal_naive" in set(pred["model"]) and "transformer" not in set(pred["model"])
+    assert status.startswith("partial:") and "transformer@" in status
