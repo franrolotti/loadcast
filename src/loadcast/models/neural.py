@@ -145,6 +145,10 @@ class NeuralForecaster(Forecaster):
 
     def predict(self, features: pd.DataFrame, days: pd.DatetimeIndex) -> pd.DataFrame:
         w = self._windows(features, days, require_target=False)
+        if len(w.days) < len(days):
+            # A gap in the 168h history or the weather leaves no window for that day.
+            missing = ", ".join(map(str, days.difference(w.days).date))
+            raise ValueError(f"{self.name}: incomplete history or weather for {missing}")
         self.net.eval()
         with torch.no_grad():
             out = self.net(torch.from_numpy(w.x_past), torch.from_numpy(w.x_future)).numpy()

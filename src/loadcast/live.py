@@ -267,7 +267,10 @@ def forecast(cfg: Config, now: pd.Timestamp | None = None) -> None:
             log.exception("%s failed", code)
             # The record is public: ENTSO-E errors quote the request URL with the API key.
             message = re.sub(r"securityToken=[^&\s]+", "securityToken=***", str(exc))
-            status[code] = f"error: {type(exc).__name__}: {message}"[:300]
+            if isinstance(exc, PartialForecastError):  # the other models did forecast
+                status[code] = f"partial: {message}"[:300]
+            else:
+                status[code] = f"error: {type(exc).__name__}: {message}"[:300]
 
     run = {
         "run_at": now.isoformat(timespec="seconds"),
@@ -280,7 +283,7 @@ def forecast(cfg: Config, now: pd.Timestamp | None = None) -> None:
     path = HISTORY_DIR / "runs" / f"{today.date()}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(run, indent=2))
-    if not any(s == "ok" for s in status.values()):
+    if not any(s == "ok" or s.startswith("partial") for s in status.values()):
         raise SystemExit("All countries failed; see the log above.")
 
 
@@ -303,7 +306,11 @@ def backfill(cfg: Config, day: str, now: pd.Timestamp | None = None) -> None:
             log.info("%s: %s already has every live pair", code, target.date())
             continue
         frame = _archived_frame(cfg, code, target)
-        _add_forecasts(cfg, code, path, done, frame, issue, target, todo, now)
+        try:
+            _add_forecasts(cfg, code, path, done, frame, issue, target, todo, now)
+        except PartialForecastError as exc:
+            log.warning("%s: backfilled %s without %s", code, target.date(), exc)
+            continue
         log.info("%s: backfilled %s with %d pairs", code, target.date(), len(todo))
 
 
@@ -329,11 +336,16 @@ def _add_forecasts(
     todo: list[tuple[str, str]],
     now: pd.Timestamp,
 ) -> None:
-    pred = predict_day(cfg, code, frame, issue, target, todo)
+    try:
+        pred, partial = predict_day(cfg, code, frame, issue, target, todo), None
+    except PartialForecastError as exc:
+        pred, partial = exc.pred, exc
     pred = pred.assign(issued_at=now.isoformat(timespec="seconds"))
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.concat([done, pred]).to_csv(path)
-    _record_cards(code, {run for run, _ in todo})
+    _record_cards(code, set(pred["run"]))
+    if partial:  # saved what forecast; the job status still shows what failed
+        raise partial
 
 
 def predict_day(
@@ -350,7 +362,7 @@ def predict_day(
     frame["load"] = _patch_publication_delay(frame["load"], issue)
     table = feats.build(frame, code, cfg.countries[code].timezone)
 
-    preds = []
+    preds, errors = [], []
     for run, name in pairs:
         path = MODELS_DIR / run / code / f"{name}.pkl"
         if not path.exists():
@@ -358,10 +370,26 @@ def predict_day(
             continue
         with open(path, "rb") as f:
             model = pickle.load(f)
-        preds.append(model.predict(table, pd.DatetimeIndex([target])).assign(model=name, run=run))
+        try:  # one model failing must not stop the others
+            pred = model.predict(table, pd.DatetimeIndex([target]))
+        except Exception as exc:
+            log.exception("%s: %s@%s failed", code, name, run)
+            errors.append(f"{name}@{run}: {type(exc).__name__}: {exc}")
+            continue
+        preds.append(pred.assign(model=name, run=run))
     if not preds:
-        raise ValueError(f"no trained model for {code} in live.yaml")
+        raise ValueError("; ".join(errors) or f"no trained model for {code} in live.yaml")
+    if errors:
+        raise PartialForecastError(pd.concat(preds).rename_axis("time"), errors)
     return pd.concat(preds).rename_axis("time")
+
+
+class PartialForecastError(Exception):
+    """Some live models forecast and others failed: keep the forecasts, report the rest."""
+
+    def __init__(self, pred: pd.DataFrame, errors: list[str]) -> None:
+        super().__init__("; ".join(errors))
+        self.pred = pred
 
 
 def _recent_frame(

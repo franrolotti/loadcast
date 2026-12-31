@@ -274,7 +274,7 @@ tests/                   synthetic data; features, metrics, models, leakage
 | Record | `data` branch: `forecasts/{cc}/{day}.csv` (one row per hour, model and run; rows are only ever added), `actuals/{cc}/{day}.csv` (load and TSO forecast from tomorrow, TSO only, and today, the hours published so far, back to 7 days ago; rewritten daily because ENTSO-E completes and revises data), `runs/{day}.json` (status per country, duration, commit), `cards/{run}/{cc}.json` (card of every run that has forecast) |
 | Dashboard | Four tabs: *Live results* (forecasts vs actuals, leaderboard), *Training* (each published run: validation scores, learning curves, hyper-parameters, comparison of runs), *Backtest* (`results/`), *Daily jobs* |
 | Scoring | The dashboard joins forecasts with actuals in the browser, so the visitor picks the runs, the window (7 days, 30 days, all) and any past day. Metrics: MAE, RMSE, MAPE, bias, pinball and 80% coverage. The TSO forecast is read from the actuals files, which are refreshed after publication, and is scored on the days some model forecast |
-| Failure handling | A failing country does not stop the others. The run is recorded even if every country fails, and the dashboard shows it |
+| Failure handling | A failing country does not stop the others, and within a country a failing model does not stop the others: their forecasts are saved and the country is recorded as `partial` with the models that failed (e.g. a sequence model whose 168h history has a gap older than 48h). The run is recorded even if every country fails, and the dashboard shows it |
 | Storage | GitHub only for now (small CSVs, release assets). Migration to Cloudflare R2 is tracked in [#1](https://github.com/franrolotti/loadcast/issues/1) |
 
 ## 10. References
